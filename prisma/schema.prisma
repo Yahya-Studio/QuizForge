@@ -1,0 +1,143 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum QuizStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum QuizVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  MULTIPLE_SELECT
+  SHORT_ANSWER
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  TIMED_OUT
+}
+
+model User {
+  id           String        @id @default(cuid())
+  name         String
+  email        String        @unique
+  passwordHash String
+  bio          String?
+  avatarUrl    String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  quizzes      Quiz[]
+  attempts     QuizAttempt[]
+}
+
+model Quiz {
+  id                  String         @id @default(cuid())
+  slug                String         @unique
+  ownerId             String
+  owner               User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  title               String
+  description         String?
+  coverImageUrl       String?
+  status              QuizStatus     @default(DRAFT)
+  visibility          QuizVisibility @default(PUBLIC)
+  timeLimitMinutes    Int?
+  shuffleQuestions    Boolean        @default(false)
+  shuffleOptions      Boolean        @default(false)
+  passingScore        Int            @default(70)
+  maxAttempts         Int?
+  allowBackNavigation Boolean        @default(true)
+  showExplanations    Boolean        @default(true)
+  startsAt            DateTime?
+  endsAt              DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  questions           Question[]
+  attempts            QuizAttempt[]
+
+  @@index([ownerId])
+  @@index([status, visibility])
+}
+
+model Question {
+  id               String            @id @default(cuid())
+  quizId           String
+  quiz             Quiz              @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  type             QuestionType      @default(MULTIPLE_CHOICE)
+  prompt           String
+  explanation      String?
+  points           Int               @default(1)
+  order            Int               @default(0)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  options          AnswerOption[]
+  submittedAnswers SubmittedAnswer[]
+
+  @@index([quizId, order])
+}
+
+model AnswerOption {
+  id         String   @id @default(cuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  text       String
+  isCorrect  Boolean  @default(false)
+  order      Int      @default(0)
+
+  @@index([questionId, order])
+}
+
+model QuizAttempt {
+  id               String            @id @default(cuid())
+  quizId           String
+  quiz             Quiz              @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  userId           String?
+  user             User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  participantName  String?
+  participantEmail String?
+  guestToken       String?
+  status           AttemptStatus     @default(IN_PROGRESS)
+  questionOrder    String[]
+  optionOrders     Json?
+  startedAt        DateTime          @default(now())
+  expiresAt        DateTime?
+  submittedAt      DateTime?
+  score            Int               @default(0)
+  maxScore         Int               @default(0)
+  percentage       Float             @default(0)
+  passed           Boolean           @default(false)
+  answers          SubmittedAnswer[]
+
+  @@index([quizId, userId])
+  @@index([quizId, guestToken])
+  @@index([quizId, status])
+}
+
+model SubmittedAnswer {
+  id                String      @id @default(cuid())
+  attemptId         String
+  attempt           QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  questionId        String
+  question          Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  selectedOptionIds String[]
+  textAnswer        String?
+  isCorrect         Boolean     @default(false)
+  pointsEarned      Int         @default(0)
+  answeredAt        DateTime    @default(now())
+
+  @@unique([attemptId, questionId])
+  @@index([questionId])
+}
